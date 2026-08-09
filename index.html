@@ -456,11 +456,12 @@
   const dashboardPage = document.getElementById('dashboard-page');
 
   document.getElementById('google-login-btn').addEventListener('click', () => {
-    const provider = new firebase.auth.GoogleAuthProvider();
-    auth.signInWithPopup(provider).catch((error) => {
-      showToast('Gagal Login: ' + error.message);
-    });
+  const provider = new firebase.auth.GoogleAuthProvider();
+  auth.signInWithRedirect(provider).catch((error) => {
+    showToast('Gagal Login: ' + error.message);
   });
+});
+
 
   document.getElementById('menu-logout').addEventListener('click', () => {
     auth.signOut();
