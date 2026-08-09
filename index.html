@@ -8,6 +8,8 @@
 <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
   :root{
@@ -211,6 +213,34 @@
     transition:all .3s;pointer-events:none;box-shadow:0 8px 20px rgba(0,0,0,0.3);text-align:center;max-width:80%;}
   .toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
   @keyframes spin{to{transform:rotate(360deg);}}
+
+  /* ---------- MODALS (KONFIRMASI HAPUS / EXPORT) ---------- */
+  .modal-backdrop{position:fixed;inset:0;background:rgba(0,0,0,0.6);z-index:230;
+    display:flex;align-items:center;justify-content:center;padding:24px;
+    opacity:0;pointer-events:none;transition:opacity .2s;}
+  .modal-backdrop.show{opacity:1;pointer-events:auto;}
+  .modal-box{background:var(--bg-card);border:1px solid var(--border);border-radius:20px;
+    padding:26px 22px;width:100%;max-width:340px;text-align:center;
+    transform:scale(0.92);transition:transform .2s;box-shadow:0 20px 50px rgba(0,0,0,0.4);
+    max-height:85vh;overflow-y:auto;}
+  .modal-backdrop.show .modal-box{transform:scale(1);}
+  .modal-icon{width:52px;height:52px;border-radius:50%;display:flex;align-items:center;justify-content:center;margin:0 auto 16px;}
+  .modal-icon.danger{background:rgba(248,113,113,0.15);color:var(--expense);}
+  .modal-icon.accent{background:rgba(255,126,64,0.15);color:var(--accent-1);}
+  .modal-box h3{font-size:17px;font-weight:700;margin-bottom:8px;}
+  .modal-box p{font-size:13px;color:var(--text-secondary);line-height:1.5;margin-bottom:20px;}
+  .modal-actions{display:flex;gap:10px;}
+  .btn-delete-confirm{flex:1;padding:13px;background:var(--expense);border:none;border-radius:12px;
+    color:#2b0d0d;font-size:14px;font-weight:700;cursor:pointer;}
+  .btn-delete-confirm:active{opacity:0.85;}
+
+  .export-presets{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;}
+  .preset-chip{padding:8px 14px;border-radius:20px;background:var(--bg-elevated);border:1px solid var(--border);
+    font-size:12.5px;color:var(--text-secondary);cursor:pointer;font-weight:600;}
+  .preset-chip.active{background:var(--accent-1);color:#1c1206;border-color:var(--accent-1);}
+  #export-custom-range .field label{display:block;font-size:12px;color:var(--text-secondary);margin-bottom:6px;}
+  #export-custom-range .field input{width:100%;padding:11px;background:var(--bg-elevated);border:1px solid var(--border);
+    border-radius:10px;color:var(--text-primary);font-size:13px;}
 </style>
 </head>
 <body>
@@ -284,7 +314,7 @@
       </div>
     </div>
 
-    <div class="section-title"><h3>Analisis Pengeluaran</h3></div>
+    <div class="section-title"><h3>Analisis Keuangan</h3></div>
     <div class="chart-container">
       <div class="chart-tabs">
         <div class="chart-tab active" data-period="harian">Harian</div>
@@ -350,6 +380,11 @@
       <div class="pstat"><h3 id="profile-balance">Rp 0</h3><p>Saldo</p></div>
     </div>
     <div class="profile-menu">
+      <div class="menu-item" id="menu-export">
+        <span class="left-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3M6 9l6 6 6-6"/><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/></svg></span>
+        <span class="label">Export Laporan (PDF)</span>
+        <span class="right-icon"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg></span>
+      </div>
       <div class="menu-item" id="menu-logout">
         <span class="left-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg></span>
         <span class="label" style="color:var(--expense);">Keluar Akun (Logout)</span>
@@ -417,6 +452,48 @@
 </div>
 
 <div class="toast" id="toast"></div>
+
+<!-- CONFIRM DELETE MODAL -->
+<div id="confirm-backdrop" class="modal-backdrop">
+  <div class="modal-box">
+    <div class="modal-icon danger"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4a2 2 0 012-2h4a2 2 0 012 2v2m3 0v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6h14z"/></svg></div>
+    <h3>Hapus Transaksi?</h3>
+    <p>Transaksi yang sudah dihapus tidak bisa dikembalikan lagi.</p>
+    <div class="modal-actions">
+      <button class="btn-secondary" id="confirm-cancel-btn">Batalkan</button>
+      <button class="btn-delete-confirm" id="confirm-delete-btn">Hapus</button>
+    </div>
+  </div>
+</div>
+
+<!-- EXPORT PDF MODAL -->
+<div id="export-backdrop" class="modal-backdrop">
+  <div class="modal-box">
+    <div class="modal-icon accent"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3M6 9l6 6 6-6"/><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/></svg></div>
+    <h3>Export Laporan</h3>
+    <p>Pilih periode laporan yang ingin diunduh sebagai PDF.</p>
+    <div class="export-presets" id="export-presets">
+      <button class="preset-chip active" data-preset="month">Bulan Ini</button>
+      <button class="preset-chip" data-preset="lastmonth">Bulan Lalu</button>
+      <button class="preset-chip" data-preset="all">Semua</button>
+      <button class="preset-chip" data-preset="custom">Kustom</button>
+    </div>
+    <div id="export-custom-range" style="display:none;text-align:left;margin-top:14px;">
+      <div class="field" style="margin-bottom:10px;">
+        <label>Dari Tanggal</label>
+        <input type="date" id="export-start">
+      </div>
+      <div class="field">
+        <label>Sampai Tanggal</label>
+        <input type="date" id="export-end">
+      </div>
+    </div>
+    <div class="modal-actions" style="margin-top:20px;">
+      <button class="btn-secondary" id="export-cancel-btn">Batalkan</button>
+      <button class="btn-delete-confirm" id="export-download-btn" style="background:var(--accent-1);color:#1c1206;">Unduh PDF</button>
+    </div>
+  </div>
+</div>
 
 <script>
   /* --- KONFIGURASI FIREBASE KAMU (DIKOREKSI AGAR VALID) --- */
@@ -493,6 +570,82 @@
   let currentPeriod = 'harian';
   let currentView = 'home';
   let walletFilter = 'all';
+
+  /* ---------------- OFFLINE-FIRST: CACHE LOKAL + ANTRIAN SINKRONISASI ----------------
+     Setiap transaksi disimpan ke localStorage per akun (bukan hanya di memori),
+     jadi data TIDAK PERNAH kelihatan "0" walau baru buka app / ganti browser
+     sebelum data dari Cloud selesai dimuat. Transaksi yang gagal sync ke Firestore
+     (karena offline / koneksi buruk) ditandai "pending" dan otomatis dicoba lagi
+     di background, tanpa membuat UI/tombol macet. */
+  function txKey(){ return currentUser ? `lumina_tx_${currentUser.uid}` : null; }
+  function pendingDelKey(){ return currentUser ? `lumina_pdel_${currentUser.uid}` : null; }
+
+  function loadLocalTransactions(){
+    const key = txKey();
+    if(!key) return [];
+    try { const raw = localStorage.getItem(key); return raw ? JSON.parse(raw) : []; }
+    catch(e){ return []; }
+  }
+  function persistLocalTransactions(){
+    const key = txKey();
+    if(!key) return;
+    try { localStorage.setItem(key, JSON.stringify(transactions)); } catch(e){ /* storage penuh/nonaktif */ }
+  }
+  function loadPendingDeletes(){
+    const key = pendingDelKey();
+    if(!key) return [];
+    try { const raw = localStorage.getItem(key); return raw ? JSON.parse(raw) : []; }
+    catch(e){ return []; }
+  }
+  function persistPendingDeletes(list){
+    const key = pendingDelKey();
+    if(!key) return;
+    try { localStorage.setItem(key, JSON.stringify(list)); } catch(e){}
+  }
+  let pendingDeletes = [];
+
+  // Batas waktu tunggu operasi ke Cloud, supaya UI tidak pernah menggantung selamanya.
+  function withTimeout(promise, ms){
+    return Promise.race([
+      promise,
+      new Promise((_, reject) => setTimeout(() => reject({code:'timeout', message:'Waktu tunggu Cloud habis'}), ms))
+    ]);
+  }
+
+  // Coba sinkronkan ulang semua transaksi yang masih "pending" dan penghapusan
+  // yang belum berhasil ke server. Dipanggil saat app dibuka, saat koneksi
+  // internet kembali, dan secara berkala.
+  let syncInFlight = false;
+  async function retryPendingSync(){
+    if(!currentUser || syncInFlight) return;
+    syncInFlight = true;
+    try {
+      const stillPending = transactions.filter(t => t._pending);
+      for(const tx of stillPending){
+        try {
+          const clean = {...tx}; delete clean._pending;
+          await withTimeout(saveTransactionToCloud(clean), 10000);
+          const idx = transactions.findIndex(t => t.id === tx.id);
+          if(idx !== -1) delete transactions[idx]._pending;
+          persistLocalTransactions();
+        } catch(e){ /* masih gagal, coba lagi nanti */ }
+      }
+      if(pendingDeletes.length){
+        const stillDeleting = [...pendingDeletes];
+        for(const id of stillDeleting){
+          try {
+            await withTimeout(deleteTransactionFromCloud(id), 10000);
+            pendingDeletes = pendingDeletes.filter(x => x !== id);
+            persistPendingDeletes(pendingDeletes);
+          } catch(e){ /* masih gagal, coba lagi nanti */ }
+        }
+      }
+    } finally {
+      syncInFlight = false;
+    }
+  }
+  window.addEventListener('online', retryPendingSync);
+  setInterval(retryPendingSync, 25000);
 
   const onboardPage = document.getElementById('onboard-page');
   const dashboardPage = document.getElementById('dashboard-page');
@@ -612,11 +765,27 @@
           onboardPage.style.display = 'none';
           dashboardPage.style.display = 'flex';
           applyGreeting();
+
+          // 1) Tampilkan dulu data dari cache lokal (instan, tidak pernah "0" walau offline)
+          transactions = loadLocalTransactions();
+          pendingDeletes = loadPendingDeletes();
+          renderAll();
+          if(currentView === 'wallet') renderWallet();
+          if(currentView === 'stats') renderStats();
+          if(currentView === 'profile') renderProfile();
+
+          // 2) Baru sinkron dengan Cloud di belakang layar, gabungkan hasilnya
           await fetchTransactionsFromCloud();
           renderAll();
+          if(currentView === 'wallet') renderWallet();
+          if(currentView === 'stats') renderStats();
+          if(currentView === 'profile') renderProfile();
+
+          retryPendingSync();
         } else {
           currentUser = null;
           transactions = [];
+          pendingDeletes = [];
           dashboardPage.style.display = 'none';
           onboardPage.style.display = 'flex';
         }
@@ -626,12 +795,24 @@
   async function fetchTransactionsFromCloud(){
     if(!currentUser) return;
     try {
-      const snapshot = await db.collection('users').doc(currentUser.uid).collection('transactions').get();
-      transactions = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+      const snapshot = await withTimeout(
+        db.collection('users').doc(currentUser.uid).collection('transactions').get(), 12000
+      );
+      const serverTx = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+      const serverIds = new Set(serverTx.map(t => t.id));
+
+      // Gabungkan: data server jadi sumber utama, tapi transaksi lokal yang
+      // belum sempat sync ("_pending") tetap dipertahankan supaya tidak hilang.
+      const stillPendingLocal = transactions.filter(t => t._pending && !serverIds.has(t.id));
+      // Transaksi yang sedang menunggu dihapus (belum berhasil ke server) disembunyikan lagi.
+      const merged = [...serverTx.filter(t => !pendingDeletes.includes(t.id)), ...stillPendingLocal];
+
+      transactions = merged;
+      persistLocalTransactions();
     } catch(e){
       console.error(e);
-      showToast('Gagal memuat data dari Cloud, periksa koneksi internet');
-      // Data lama (jika ada di memori) tetap dipertahankan, tidak direset ke kosong
+      showToast('Gagal memuat data dari Cloud, memakai data tersimpan di HP');
+      // Data lokal (localStorage) tetap dipertahankan, tidak direset ke kosong
     }
   }
 
@@ -743,7 +924,7 @@
 
   function bindDeleteButtons(container){
     container.querySelectorAll('.trans-delete').forEach(btn => {
-      btn.addEventListener('click', () => deleteTransaction(btn.dataset.id));
+      btn.addEventListener('click', () => askDeleteConfirmation(btn.dataset.id));
     });
   }
 
@@ -753,18 +934,51 @@
     return d.innerHTML;
   }
 
+  /* ---------------- KONFIRMASI HAPUS ---------------- */
+  const confirmBackdrop = document.getElementById('confirm-backdrop');
+  const confirmDeleteBtn = document.getElementById('confirm-delete-btn');
+  const confirmCancelBtn = document.getElementById('confirm-cancel-btn');
+  let pendingDeleteId = null;
+
+  function askDeleteConfirmation(id){
+    pendingDeleteId = id;
+    confirmBackdrop.classList.add('show');
+  }
+  function closeConfirmModal(){
+    pendingDeleteId = null;
+    confirmBackdrop.classList.remove('show');
+  }
+  confirmCancelBtn.addEventListener('click', closeConfirmModal);
+  confirmBackdrop.addEventListener('click', (e) => {
+    if(e.target === confirmBackdrop) closeConfirmModal();
+  });
+  confirmDeleteBtn.addEventListener('click', async () => {
+    if(!pendingDeleteId) return;
+    const id = pendingDeleteId;
+    closeConfirmModal();
+    await deleteTransaction(id);
+  });
+
   async function deleteTransaction(id){
     transactions = transactions.filter(t => t.id !== id);
+    persistLocalTransactions();
+    if(!pendingDeletes.includes(id)){
+      pendingDeletes.push(id);
+      persistPendingDeletes(pendingDeletes);
+    }
     renderAll();
     if(currentView === 'wallet') renderWallet();
     if(currentView === 'stats') renderStats();
     if(currentView === 'profile') renderProfile();
     try {
-      await deleteTransactionFromCloud(id);
+      await withTimeout(deleteTransactionFromCloud(id), 10000);
+      pendingDeletes = pendingDeletes.filter(x => x !== id);
+      persistPendingDeletes(pendingDeletes);
       showToast('Transaksi dihapus dari Cloud');
     } catch(e){
       console.error(e);
-      showToast('Dihapus di layar, tapi gagal sync ke Cloud (cek koneksi)');
+      showToast('Dihapus di layar, menunggu koneksi untuk sync ke Cloud');
+      // id tetap di pendingDeletes, akan dicoba lagi otomatis (retryPendingSync)
     }
   }
 
@@ -873,52 +1087,54 @@
   function buildPeriodData(period){
     const now = new Date();
     const expenses = transactions.filter(t => t.type === 'expense');
+    const incomes = transactions.filter(t => t.type === 'income');
+    function sumFor(list, matchFn){ return list.filter(matchFn).reduce((s,t)=>s+t.amount,0); }
 
     if(period === 'harian'){
-      const labels = [], data = [];
+      const labels = [], expenseData = [], incomeData = [];
       for(let i = 6; i >= 0; i--){
         const d = new Date(now); d.setDate(now.getDate() - i);
         const iso = d.toISOString().slice(0,10);
         labels.push(d.toLocaleDateString('id-ID', {weekday:'short'}));
-        data.push(expenses.filter(t => t.date === iso).reduce((s,t)=>s+t.amount,0));
+        expenseData.push(sumFor(expenses, t => t.date === iso));
+        incomeData.push(sumFor(incomes, t => t.date === iso));
       }
-      return {labels, data};
+      return {labels, expenseData, incomeData};
     }
     if(period === 'mingguan'){
-      const labels = [], data = [];
+      const labels = [], expenseData = [], incomeData = [];
       for(let i = 3; i >= 0; i--){
         const end = new Date(now); end.setDate(now.getDate() - i*7);
         const start = new Date(end); start.setDate(end.getDate() - 6);
         labels.push(`${start.getDate()}/${start.getMonth()+1}`);
-        const sum = expenses.filter(t => {
-          const td = new Date(t.date + 'T00:00:00');
-          return td >= start && td <= end;
-        }).reduce((s,t)=>s+t.amount,0);
-        data.push(sum);
+        const matchFn = t => { const td = new Date(t.date + 'T00:00:00'); return td >= start && td <= end; };
+        expenseData.push(sumFor(expenses, matchFn));
+        incomeData.push(sumFor(incomes, matchFn));
       }
-      return {labels, data};
+      return {labels, expenseData, incomeData};
     }
-    const labels = [], data = [];
+    const labels = [], expenseData = [], incomeData = [];
     for(let i = 5; i >= 0; i--){
       const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
       labels.push(d.toLocaleDateString('id-ID', {month:'short'}));
-      const sum = expenses.filter(t => {
+      const matchFn = t => {
         const td = new Date(t.date + 'T00:00:00');
         return td.getFullYear() === d.getFullYear() && td.getMonth() === d.getMonth();
-      }).reduce((s,t)=>s+t.amount,0);
-      data.push(sum);
+      };
+      expenseData.push(sumFor(expenses, matchFn));
+      incomeData.push(sumFor(incomes, matchFn));
     }
-    return {labels, data};
+    return {labels, expenseData, incomeData};
   }
 
   function renderChart(period){
     currentPeriod = period;
     const wrapper = document.getElementById('chart-wrapper');
-    const {labels, data} = buildPeriodData(period);
-    const hasData = data.some(v => v > 0);
+    const {labels, expenseData, incomeData} = buildPeriodData(period);
+    const hasData = expenseData.some(v => v > 0) || incomeData.some(v => v > 0);
 
     if(!hasData){
-      wrapper.innerHTML = `<div class="chart-empty"><span class="ic">${ICO_CHART_LINE}</span><span>Belum ada data pengeluaran untuk periode ini</span></div>`;
+      wrapper.innerHTML = `<div class="chart-empty"><span class="ic">${ICO_CHART_LINE}</span><span>Belum ada data pemasukan/pengeluaran untuk periode ini</span></div>`;
       financeChart = null;
       return;
     }
@@ -926,22 +1142,35 @@
       wrapper.innerHTML = '<canvas id="financeChart"></canvas>';
     }
     const ctx = document.getElementById('financeChart').getContext('2d');
-    const gradient = ctx.createLinearGradient(0,0,0,190);
-    gradient.addColorStop(0, 'rgba(255,126,64,0.5)');
-    gradient.addColorStop(1, 'rgba(255,126,64,0.0)');
+    const expenseGradient = ctx.createLinearGradient(0,0,0,190);
+    expenseGradient.addColorStop(0, 'rgba(248,113,113,0.35)');
+    expenseGradient.addColorStop(1, 'rgba(248,113,113,0.0)');
+    const incomeGradient = ctx.createLinearGradient(0,0,0,190);
+    incomeGradient.addColorStop(0, 'rgba(74,222,128,0.35)');
+    incomeGradient.addColorStop(1, 'rgba(74,222,128,0.0)');
 
     if(financeChart) financeChart.destroy();
     financeChart = new Chart(ctx, {
       type: 'line',
-      data: { labels, datasets: [{
-        data, borderColor:'#FF7E40', backgroundColor:gradient, borderWidth:3,
-        pointBackgroundColor:'#FFB347', pointBorderColor:'#1c1c21', pointBorderWidth:2,
-        pointRadius:4, fill:true, tension:0.4
-      }]},
+      data: { labels, datasets: [
+        {
+          label:'Pemasukan', data: incomeData, borderColor:'#4ade80', backgroundColor:incomeGradient, borderWidth:3,
+          pointBackgroundColor:'#4ade80', pointBorderColor:'#1c1c21', pointBorderWidth:2,
+          pointRadius:4, fill:true, tension:0.4
+        },
+        {
+          label:'Pengeluaran', data: expenseData, borderColor:'#f87171', backgroundColor:expenseGradient, borderWidth:3,
+          pointBackgroundColor:'#f87171', pointBorderColor:'#1c1c21', pointBorderWidth:2,
+          pointRadius:4, fill:true, tension:0.4
+        }
+      ]},
       options: {
         responsive:true, maintainAspectRatio:false,
-        plugins:{ legend:{display:false},
-          tooltip:{ callbacks:{ label: (ctx) => formatRupiah(ctx.parsed.y) } } },
+        plugins:{
+          legend:{ display:true, position:'top', align:'end',
+            labels:{ color:'#a0a0a5', boxWidth:10, boxHeight:10, usePointStyle:true, pointStyle:'circle', font:{family:'Inter', size:11} } },
+          tooltip:{ callbacks:{ label: (ctx) => `${ctx.dataset.label}: ${formatRupiah(ctx.parsed.y)}` } }
+        },
         scales:{
           x:{ grid:{display:false}, ticks:{color:'#a0a0a5', font:{family:'Inter', size:11}} },
           y:{ grid:{color:'#2a2a32'}, ticks:{color:'#a0a0a5', font:{family:'Inter', size:11}, maxTicksLimit:5,
@@ -1016,34 +1245,49 @@
       return;
     }
     const saveBtn = document.getElementById('save-btn');
+    if(saveBtn.dataset.busy === '1') return; // cegah dobel-tap dalam sepersekian detik
+    saveBtn.dataset.busy = '1';
+    setTimeout(() => { saveBtn.dataset.busy = '0'; }, 500);
+
     const tx = {
       id: Date.now().toString(36) + Math.random().toString(36).slice(2,7),
       type: currentSheetType,
       category: selectedCategory,
       amount: amount,
       note: noteInput.value.trim(),
-      date: dateInput.value || todayISO()
+      date: dateInput.value || todayISO(),
+      _pending: true
     };
 
-    // Update tampilan LANGSUNG (optimistic) supaya transaksi baru
-    // pasti langsung muncul, tidak bergantung pada koneksi ke Cloud.
+    // Update tampilan LANGSUNG (optimistic) + simpan ke cache lokal HP,
+    // supaya transaksi baru pasti langsung muncul dan tidak pernah hilang,
+    // apa pun yang terjadi dengan koneksi ke Cloud.
     transactions.push(tx);
+    persistLocalTransactions();
     closeSheet();
     renderAll();
     if(currentView === 'wallet') renderWallet();
     if(currentView === 'stats') renderStats();
     if(currentView === 'profile') renderProfile();
 
-    try {
-      saveBtn.disabled = true;
-      await saveTransactionToCloud(tx);
-      showToast('Transaksi tersimpan ke Cloud');
-    } catch(e){
-      console.error(e);
-      showToast('Tersimpan di layar, tapi gagal sync ke Cloud (cek koneksi)');
-    } finally {
-      saveBtn.disabled = false;
-    }
+    // Sinkron ke Cloud di BELAKANG LAYAR (fire-and-forget) - UI/tombol
+    // tidak pernah menunggu ini, jadi tidak akan pernah macet lagi.
+    (async () => {
+      try {
+        const clean = {...tx}; delete clean._pending;
+        await withTimeout(saveTransactionToCloud(clean), 10000);
+        const idx = transactions.findIndex(t => t.id === tx.id);
+        if(idx !== -1){
+          delete transactions[idx]._pending;
+          persistLocalTransactions();
+        }
+        showToast('Transaksi tersimpan ke Cloud');
+      } catch(e){
+        console.error(e);
+        showToast('Tersimpan di HP, menunggu koneksi untuk sync ke Cloud');
+        // tx tetap ditandai _pending, akan dicoba lagi otomatis (retryPendingSync)
+      }
+    })();
   });
 
   /* ---------------- TOAST ---------------- */
@@ -1055,6 +1299,117 @@
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => t.classList.remove('show'), 2200);
   }
+
+  /* ---------------- EXPORT LAPORAN PDF ---------------- */
+  const exportBackdrop = document.getElementById('export-backdrop');
+  const exportCustomRange = document.getElementById('export-custom-range');
+  const exportStartInput = document.getElementById('export-start');
+  const exportEndInput = document.getElementById('export-end');
+  let exportPreset = 'month';
+
+  document.getElementById('menu-export').addEventListener('click', () => {
+    const today = todayISO();
+    const firstOfMonth = today.slice(0,8) + '01';
+    exportStartInput.value = firstOfMonth;
+    exportEndInput.value = today;
+    exportPreset = 'month';
+    document.querySelectorAll('.preset-chip').forEach(c => c.classList.toggle('active', c.dataset.preset === 'month'));
+    exportCustomRange.style.display = 'none';
+    exportBackdrop.classList.add('show');
+  });
+  document.getElementById('export-cancel-btn').addEventListener('click', () => exportBackdrop.classList.remove('show'));
+  exportBackdrop.addEventListener('click', (e) => { if(e.target === exportBackdrop) exportBackdrop.classList.remove('show'); });
+
+  document.querySelectorAll('.preset-chip').forEach(chip => {
+    chip.addEventListener('click', () => {
+      exportPreset = chip.dataset.preset;
+      document.querySelectorAll('.preset-chip').forEach(c => c.classList.remove('active'));
+      chip.classList.add('active');
+      exportCustomRange.style.display = exportPreset === 'custom' ? 'block' : 'none';
+    });
+  });
+
+  function getExportRange(){
+    const now = new Date();
+    if(exportPreset === 'month'){
+      const start = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0,10);
+      const end = todayISO();
+      return {start, end, label: monthLabel(todayISO())};
+    }
+    if(exportPreset === 'lastmonth'){
+      const lm = new Date(now.getFullYear(), now.getMonth()-1, 1);
+      const start = lm.toISOString().slice(0,10);
+      const end = new Date(now.getFullYear(), now.getMonth(), 0).toISOString().slice(0,10);
+      return {start, end, label: monthLabel(start)};
+    }
+    if(exportPreset === 'all'){
+      return {start:null, end:null, label:'Semua Transaksi'};
+    }
+    return {start: exportStartInput.value, end: exportEndInput.value, label:`${exportStartInput.value} s/d ${exportEndInput.value}`};
+  }
+
+  document.getElementById('export-download-btn').addEventListener('click', () => {
+    const {start, end, label} = getExportRange();
+    const filtered = transactions.filter(t => {
+      if(start && t.date < start) return false;
+      if(end && t.date > end) return false;
+      return true;
+    }).sort((a,b) => a.date.localeCompare(b.date));
+
+    if(filtered.length === 0){
+      showToast('Tidak ada transaksi di periode ini');
+      return;
+    }
+
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF();
+
+    doc.setFontSize(16);
+    doc.setTextColor(30,30,30);
+    doc.text('Laporan Keuangan - Lumina Finance', 14, 18);
+    doc.setFontSize(10);
+    doc.setTextColor(90,90,90);
+    const userLabel = currentUser ? (currentUser.displayName || currentUser.email) : '';
+    doc.text(`Akun: ${userLabel}`, 14, 25);
+    doc.text(`Periode: ${label}`, 14, 30);
+
+    let income = 0, expense = 0;
+    filtered.forEach(t => t.type === 'income' ? income += t.amount : expense += t.amount);
+
+    doc.setFontSize(11);
+    doc.setTextColor(20,20,20);
+    doc.text(`Total Pemasukan : ${formatRupiah(income)}`, 14, 40);
+    doc.text(`Total Pengeluaran: ${formatRupiah(expense)}`, 14, 46);
+    doc.text(`Saldo Bersih     : ${formatRupiah(income - expense)}`, 14, 52);
+
+    const rows = filtered.map(t => {
+      const cat = findCategory(t.type, t.category);
+      return [
+        relativeDate(t.date) === 'Hari ini' || relativeDate(t.date) === 'Kemarin'
+          ? new Date(t.date+'T00:00:00').toLocaleDateString('id-ID',{day:'numeric',month:'short',year:'numeric'})
+          : new Date(t.date+'T00:00:00').toLocaleDateString('id-ID',{day:'numeric',month:'short',year:'numeric'}),
+        t.type === 'income' ? 'Pemasukan' : 'Pengeluaran',
+        cat.label,
+        t.note && t.note.trim() ? t.note : '-',
+        (t.type === 'income' ? '+ ' : '- ') + formatRupiah(t.amount)
+      ];
+    });
+
+    doc.autoTable({
+      startY: 60,
+      head: [['Tanggal','Tipe','Kategori','Catatan','Jumlah']],
+      body: rows,
+      styles: { fontSize: 8.5, cellPadding: 3 },
+      headStyles: { fillColor: [255,126,64], textColor: [30,20,10] },
+      alternateRowStyles: { fillColor: [245,245,245] },
+      columnStyles: { 4: { halign: 'right' } }
+    });
+
+    const fileName = `laporan-lumina-${exportPreset}-${todayISO()}.pdf`;
+    doc.save(fileName);
+    exportBackdrop.classList.remove('show');
+    showToast('Laporan PDF berhasil diunduh');
+  });
 </script>
 </body>
 </html>
