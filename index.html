@@ -198,6 +198,7 @@
     border:1px solid var(--border);padding:12px 18px;border-radius:12px;font-size:13px;z-index:200;opacity:0;
     transition:all .3s;pointer-events:none;box-shadow:0 8px 20px rgba(0,0,0,0.3);text-align:center;max-width:80%;}
   .toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
+  @keyframes spin{to{transform:rotate(360deg);}}
 </style>
 </head>
 <body>
@@ -210,10 +211,15 @@
     <p>Kelola uangmu dengan aman. Masuk menggunakan akun Google kamu agar data tersimpan permanen.</p>
     <button class="btn-google" id="google-login-btn">
       <svg width="18" height="18" viewBox="0 0 24 24"><path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.66-5.17 3.66-8.87z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.13 0-5.78-2.11-6.73-4.96H1.18v3.15C3.15 21.32 7.22 24 12 24z"/><path fill="#FBBC05" d="M5.27 14.24c-.25-.72-.38-1.49-.38-2.24s.13-1.52.38-2.24V6.6H1.18C.43 8.12 0 9.82 0 12s.43 3.88 1.18 5.4l4.09-3.16z"/><path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.22 0 3.15 2.68 1.18 6.6l4.09 3.15c.95-2.85 3.6-4.96 6.73-4.96z"/></svg>
-      Masuk dengan Google
+      <span id="google-login-label">Masuk dengan Google</span>
     </button>
-    <p class="onboard-hint">Data aman di Cloud, tidak akan hilang walau ganti HP.</p>
+    <p class="onboard-hint" id="onboard-hint">Data aman di Cloud, tidak akan hilang walau ganti HP.</p>
   </div>
+</div>
+
+<!-- SPLASH / SESSION CHECK -->
+<div id="splash-page" style="position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:var(--bg-main);z-index:150;">
+  <div style="width:38px;height:38px;border-radius:50%;border:3px solid var(--border);border-top-color:var(--accent-1);animation:spin .8s linear infinite;"></div>
 </div>
 
 <!-- DASHBOARD -->
@@ -391,6 +397,7 @@
   firebase.initializeApp(firebaseConfig);
   const auth = firebase.auth();
   const db = firebase.firestore();
+  db.enablePersistence({synchronizeTabs:true}).catch(()=>{ /* IndexedDB tidak tersedia (mis. private mode) - lanjut tanpa cache offline */ });
 
   /* ---------------- ICONS ---------------- */
   const ICO_TRASH = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4a2 2 0 012-2h4a2 2 0 012 2v2m3 0v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6h14z"/></svg>';
@@ -454,33 +461,88 @@
 
   const onboardPage = document.getElementById('onboard-page');
   const dashboardPage = document.getElementById('dashboard-page');
+  const splashPage = document.getElementById('splash-page');
+  const loginBtn = document.getElementById('google-login-btn');
+  const loginLabel = document.getElementById('google-login-label');
+  let authReady = false;
 
-  document.getElementById('google-login-btn').addEventListener('click', () => {
-  const provider = new firebase.auth.GoogleAuthProvider();
-  auth.signInWithRedirect(provider).catch((error) => {
-    showToast('Gagal Login: ' + error.message);
+  /* Deteksi in-app browser / WebView Android, karena Google memblokir
+     login OAuth di embedded WebView (error "disallowed_useragent").
+     Jika ini dibungkus jadi APK, sign-in HARUS dibuka lewat Chrome
+     Custom Tab / browser sistem, bukan WebView biasa. */
+  function isBlockedEmbeddedBrowser(){
+    const ua = navigator.userAgent || '';
+    if(/FBAN|FBAV|Instagram|Line\//i.test(ua)) return true;
+    // Android WebView generik biasanya mengandung "; wv)" pada UA string
+    if(/Android/i.test(ua) && /Version\/[\d.]+/.test(ua) && / wv\)/i.test(ua)) return true;
+    return false;
+  }
+
+  function setLoginLoading(isLoading){
+    loginBtn.disabled = isLoading;
+    loginBtn.style.opacity = isLoading ? '0.6' : '1';
+    loginLabel.textContent = isLoading ? 'Menghubungkan...' : 'Masuk dengan Google';
+  }
+
+  loginBtn.addEventListener('click', () => {
+    if(isBlockedEmbeddedBrowser()){
+      showToast('Buka link ini di browser Chrome/Safari, login Google diblokir di dalam aplikasi ini.');
+      return;
+    }
+    setLoginLoading(true);
+    const provider = new firebase.auth.GoogleAuthProvider();
+    // Selalu tampilkan pemilih akun Google sesuai akun yang ada di device
+    provider.setCustomParameters({ prompt: 'select_account' });
+
+    auth.signInWithPopup(provider)
+      .catch((error) => {
+        const fallbackCodes = ['auth/popup-blocked','auth/operation-not-supported-in-this-environment','auth/cancelled-popup-request'];
+        if(fallbackCodes.includes(error.code)){
+          // Popup tidak didukung di environment ini, coba redirect
+          return auth.signInWithRedirect(provider);
+        }
+        if(error.code === 'auth/popup-closed-by-user'){
+          return; // pengguna membatalkan, bukan error
+        }
+        throw error;
+      })
+      .catch((error) => {
+        showToast('Gagal Login: ' + error.message);
+      })
+      .finally(() => setLoginLoading(false));
   });
-});
-
 
   document.getElementById('menu-logout').addEventListener('click', () => {
-    auth.signOut();
+    auth.signOut().catch((error) => showToast('Gagal Logout: ' + error.message));
   });
 
-  auth.onAuthStateChanged(async (user) => {
-    if (user) {
-      currentUser = user;
-      onboardPage.style.display = 'none';
-      dashboardPage.style.display = 'flex';
-      applyGreeting();
-      await fetchTransactionsFromCloud();
-      renderAll();
-    } else {
-      currentUser = null;
-      dashboardPage.style.display = 'none';
-      onboardPage.style.display = 'flex';
-    }
-  });
+  // Pastikan sesi login disimpan secara lokal (persisten walau app ditutup),
+  // baru setelah itu pasang listener status login & cek hasil redirect.
+  auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL)
+    .catch(() => { /* browser tidak dukung persistence custom, pakai default */ })
+    .finally(() => {
+      auth.getRedirectResult().catch((error) => {
+        if(error && error.code) showToast('Gagal Login: ' + error.message);
+      });
+
+      auth.onAuthStateChanged(async (user) => {
+        authReady = true;
+        splashPage.style.display = 'none';
+        if (user) {
+          currentUser = user;
+          onboardPage.style.display = 'none';
+          dashboardPage.style.display = 'flex';
+          applyGreeting();
+          await fetchTransactionsFromCloud();
+          renderAll();
+        } else {
+          currentUser = null;
+          transactions = [];
+          dashboardPage.style.display = 'none';
+          onboardPage.style.display = 'flex';
+        }
+      });
+    });
 
   async function fetchTransactionsFromCloud(){
     if(!currentUser) return;
@@ -488,17 +550,19 @@
       const snapshot = await db.collection('users').doc(currentUser.uid).collection('transactions').get();
       transactions = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
     } catch(e){
-      transactions = [];
+      console.error(e);
+      showToast('Gagal memuat data dari Cloud, periksa koneksi internet');
+      // Data lama (jika ada di memori) tetap dipertahankan, tidak direset ke kosong
     }
   }
 
   async function saveTransactionToCloud(tx){
-    if(!currentUser) return;
+    if(!currentUser) throw new Error('Belum login');
     await db.collection('users').doc(currentUser.uid).collection('transactions').doc(tx.id).set(tx);
   }
 
   async function deleteTransactionFromCloud(id){
-    if(!currentUser) return;
+    if(!currentUser) throw new Error('Belum login');
     await db.collection('users').doc(currentUser.uid).collection('transactions').doc(id).delete();
   }
 
@@ -612,11 +676,17 @@
 
   async function deleteTransaction(id){
     transactions = transactions.filter(t => t.id !== id);
-    await deleteTransactionFromCloud(id);
     renderAll();
     if(currentView === 'wallet') renderWallet();
     if(currentView === 'stats') renderStats();
-    showToast('Transaksi dihapus dari Cloud');
+    if(currentView === 'profile') renderProfile();
+    try {
+      await deleteTransactionFromCloud(id);
+      showToast('Transaksi dihapus dari Cloud');
+    } catch(e){
+      console.error(e);
+      showToast('Dihapus di layar, tapi gagal sync ke Cloud (cek koneksi)');
+    }
   }
 
   /* ---------------- RENDERING: STATISTIK & DOMPET & PROFIL ---------------- */
@@ -866,6 +936,7 @@
       showToast('Masukkan jumlah yang valid');
       return;
     }
+    const saveBtn = document.getElementById('save-btn');
     const tx = {
       id: Date.now().toString(36) + Math.random().toString(36).slice(2,7),
       type: currentSheetType,
@@ -874,14 +945,26 @@
       note: noteInput.value.trim(),
       date: dateInput.value || todayISO()
     };
+
+    // Update tampilan LANGSUNG (optimistic) supaya transaksi baru
+    // pasti langsung muncul, tidak bergantung pada koneksi ke Cloud.
     transactions.push(tx);
-    await saveTransactionToCloud(tx);
     closeSheet();
     renderAll();
     if(currentView === 'wallet') renderWallet();
     if(currentView === 'stats') renderStats();
     if(currentView === 'profile') renderProfile();
-    showToast('Transaksi tersimpan ke Cloud');
+
+    try {
+      saveBtn.disabled = true;
+      await saveTransactionToCloud(tx);
+      showToast('Transaksi tersimpan ke Cloud');
+    } catch(e){
+      console.error(e);
+      showToast('Tersimpan di layar, tapi gagal sync ke Cloud (cek koneksi)');
+    } finally {
+      saveBtn.disabled = false;
+    }
   });
 
   /* ---------------- TOAST ---------------- */
