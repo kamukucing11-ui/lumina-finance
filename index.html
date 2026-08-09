@@ -44,6 +44,18 @@
   .btn-google:active{transform:scale(0.98);}
   .onboard-hint{margin-top:20px;font-size:12px;color:var(--text-tertiary);}
 
+  .auth-tabs{display:flex;background:var(--bg-elevated);border-radius:12px;padding:4px;margin-bottom:22px;}
+  .auth-tab{flex:1;text-align:center;padding:10px 0;font-size:13.5px;font-weight:600;color:var(--text-secondary);
+    cursor:pointer;border-radius:9px;transition:all .2s;}
+  .auth-tab.active{background:var(--accent-1);color:#1c1206;}
+  #auth-form .field{margin-bottom:14px;}
+  .btn-primary-auth{width:100%;padding:15px;background:linear-gradient(90deg,var(--accent-1),var(--accent-2));
+    border:none;border-radius:14px;color:#1c1206;font-size:15px;font-weight:700;cursor:pointer;margin-top:4px;
+    box-shadow:0 8px 20px rgba(255,126,64,0.25);transition:transform .2s,opacity .2s;}
+  .btn-primary-auth:active{transform:scale(0.98);}
+  .btn-primary-auth:disabled{opacity:0.6;}
+  #forgot-password-link{margin-top:16px;margin-bottom:0;color:var(--accent-1);cursor:pointer;font-weight:600;}
+
   /* ---------- DASHBOARD ---------- */
   #dashboard-page{height:100%;display:none;flex-direction:column;}
   .header{padding:22px 20px 14px;display:flex;justify-content:space-between;align-items:center;}
@@ -208,11 +220,35 @@
   <div class="onboard-box">
     <div class="onboard-mark"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12V7H5a2 2 0 010-4h14v4"/><path d="M3 5v14a2 2 0 002 2h16v-5"/><path d="M17 12h4v4h-4a2 2 0 010-4z"/></svg></div>
     <h1>Lumina Finance</h1>
-    <p>Kelola uangmu dengan aman. Masuk menggunakan akun Google kamu agar data tersimpan permanen.</p>
-    <button class="btn-google" id="google-login-btn">
-      <svg width="18" height="18" viewBox="0 0 24 24"><path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.66-5.17 3.66-8.87z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.13 0-5.78-2.11-6.73-4.96H1.18v3.15C3.15 21.32 7.22 24 12 24z"/><path fill="#FBBC05" d="M5.27 14.24c-.25-.72-.38-1.49-.38-2.24s.13-1.52.38-2.24V6.6H1.18C.43 8.12 0 9.82 0 12s.43 3.88 1.18 5.4l4.09-3.16z"/><path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.22 0 3.15 2.68 1.18 6.6l4.09 3.15c.95-2.85 3.6-4.96 6.73-4.96z"/></svg>
-      <span id="google-login-label">Masuk dengan Google</span>
-    </button>
+    <p id="onboard-desc">Kelola uangmu dengan aman. Masuk untuk menyimpan data secara permanen di Cloud.</p>
+
+    <div class="auth-tabs">
+      <div class="auth-tab active" id="tab-login" data-mode="login">Masuk</div>
+      <div class="auth-tab" id="tab-register" data-mode="register">Daftar</div>
+    </div>
+
+    <form id="auth-form" autocomplete="on">
+      <div class="field" id="field-name" style="display:none;text-align:left;">
+        <label>Nama Lengkap</label>
+        <input type="text" id="auth-name" placeholder="Nama kamu" autocomplete="name">
+      </div>
+      <div class="field" style="text-align:left;">
+        <label>Email</label>
+        <input type="email" id="auth-email" placeholder="nama@email.com" autocomplete="email" required>
+      </div>
+      <div class="field" style="text-align:left;">
+        <label>Password</label>
+        <input type="password" id="auth-password" placeholder="Minimal 6 karakter" autocomplete="current-password" required>
+      </div>
+      <div class="field" id="field-confirm" style="display:none;text-align:left;">
+        <label>Konfirmasi Password</label>
+        <input type="password" id="auth-password-confirm" placeholder="Ulangi password" autocomplete="new-password">
+      </div>
+
+      <button type="submit" class="btn-primary-auth" id="auth-submit-btn">Masuk</button>
+    </form>
+
+    <p class="onboard-hint" id="forgot-password-link">Lupa password?</p>
     <p class="onboard-hint" id="onboard-hint">Data aman di Cloud, tidak akan hilang walau ganti HP.</p>
   </div>
 </div>
@@ -462,54 +498,102 @@
   const onboardPage = document.getElementById('onboard-page');
   const dashboardPage = document.getElementById('dashboard-page');
   const splashPage = document.getElementById('splash-page');
-  const loginBtn = document.getElementById('google-login-btn');
-  const loginLabel = document.getElementById('google-login-label');
   let authReady = false;
+  let authMode = 'login'; // 'login' | 'register'
 
-  /* Deteksi in-app browser / WebView Android, karena Google memblokir
-     login OAuth di embedded WebView (error "disallowed_useragent").
-     Jika ini dibungkus jadi APK, sign-in HARUS dibuka lewat Chrome
-     Custom Tab / browser sistem, bukan WebView biasa. */
-  function isBlockedEmbeddedBrowser(){
-    const ua = navigator.userAgent || '';
-    if(/FBAN|FBAV|Instagram|Line\//i.test(ua)) return true;
-    // Android WebView generik biasanya mengandung "; wv)" pada UA string
-    if(/Android/i.test(ua) && /Version\/[\d.]+/.test(ua) && / wv\)/i.test(ua)) return true;
-    return false;
+  /* ---------------- FORM LOGIN / DAFTAR (EMAIL & PASSWORD) ---------------- */
+  const authForm = document.getElementById('auth-form');
+  const authNameField = document.getElementById('field-name');
+  const authConfirmField = document.getElementById('field-confirm');
+  const authNameInput = document.getElementById('auth-name');
+  const authEmailInput = document.getElementById('auth-email');
+  const authPasswordInput = document.getElementById('auth-password');
+  const authPasswordConfirmInput = document.getElementById('auth-password-confirm');
+  const authSubmitBtn = document.getElementById('auth-submit-btn');
+  const tabLogin = document.getElementById('tab-login');
+  const tabRegister = document.getElementById('tab-register');
+
+  function setAuthMode(mode){
+    authMode = mode;
+    tabLogin.classList.toggle('active', mode === 'login');
+    tabRegister.classList.toggle('active', mode === 'register');
+    authNameField.style.display = mode === 'register' ? 'block' : 'none';
+    authConfirmField.style.display = mode === 'register' ? 'block' : 'none';
+    authPasswordInput.autocomplete = mode === 'register' ? 'new-password' : 'current-password';
+    authSubmitBtn.textContent = mode === 'register' ? 'Daftar' : 'Masuk';
+  }
+  tabLogin.addEventListener('click', () => setAuthMode('login'));
+  tabRegister.addEventListener('click', () => setAuthMode('register'));
+
+  function authErrorMessage(error){
+    const map = {
+      'auth/invalid-email': 'Format email tidak valid',
+      'auth/email-already-in-use': 'Email sudah terdaftar, silakan masuk',
+      'auth/weak-password': 'Password minimal 6 karakter',
+      'auth/user-not-found': 'Akun tidak ditemukan, silakan daftar dulu',
+      'auth/wrong-password': 'Email atau password salah',
+      'auth/invalid-credential': 'Email atau password salah',
+      'auth/too-many-requests': 'Terlalu banyak percobaan, coba lagi nanti',
+      'auth/network-request-failed': 'Tidak ada koneksi internet',
+      'auth/missing-password': 'Password wajib diisi'
+    };
+    return map[error.code] || ('Gagal: ' + error.message);
   }
 
-  function setLoginLoading(isLoading){
-    loginBtn.disabled = isLoading;
-    loginBtn.style.opacity = isLoading ? '0.6' : '1';
-    loginLabel.textContent = isLoading ? 'Menghubungkan...' : 'Masuk dengan Google';
-  }
+  authForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const email = authEmailInput.value.trim();
+    const password = authPasswordInput.value;
 
-  loginBtn.addEventListener('click', () => {
-    if(isBlockedEmbeddedBrowser()){
-      showToast('Buka link ini di browser Chrome/Safari, login Google diblokir di dalam aplikasi ini.');
+    if(!email || !password){
+      showToast('Email dan password wajib diisi');
       return;
     }
-    setLoginLoading(true);
-    const provider = new firebase.auth.GoogleAuthProvider();
-    // Selalu tampilkan pemilih akun Google sesuai akun yang ada di device
-    provider.setCustomParameters({ prompt: 'select_account' });
+    if(password.length < 6){
+      showToast('Password minimal 6 karakter');
+      return;
+    }
 
-    auth.signInWithPopup(provider)
-      .catch((error) => {
-        const fallbackCodes = ['auth/popup-blocked','auth/operation-not-supported-in-this-environment','auth/cancelled-popup-request'];
-        if(fallbackCodes.includes(error.code)){
-          // Popup tidak didukung di environment ini, coba redirect
-          return auth.signInWithRedirect(provider);
+    authSubmitBtn.disabled = true;
+    authSubmitBtn.textContent = 'Memproses...';
+
+    try {
+      if(authMode === 'register'){
+        const name = authNameInput.value.trim();
+        const confirm = authPasswordConfirmInput.value;
+        if(password !== confirm){
+          throw {code:'custom', message:'Konfirmasi password tidak cocok'};
         }
-        if(error.code === 'auth/popup-closed-by-user'){
-          return; // pengguna membatalkan, bukan error
+        const cred = await auth.createUserWithEmailAndPassword(email, password);
+        if(name){
+          await cred.user.updateProfile({ displayName: name });
         }
-        throw error;
-      })
-      .catch((error) => {
-        showToast('Gagal Login: ' + error.message);
-      })
-      .finally(() => setLoginLoading(false));
+      } else {
+        await auth.signInWithEmailAndPassword(email, password);
+      }
+      authForm.reset();
+      // onAuthStateChanged akan menangani navigasi ke dashboard
+    } catch(error){
+      showToast(error.code === 'custom' ? error.message : authErrorMessage(error));
+    } finally {
+      authSubmitBtn.disabled = false;
+      authSubmitBtn.textContent = authMode === 'register' ? 'Daftar' : 'Masuk';
+    }
+  });
+
+  document.getElementById('forgot-password-link').addEventListener('click', async () => {
+    const email = authEmailInput.value.trim();
+    if(!email){
+      showToast('Isi email dulu di atas, lalu ketuk "Lupa password?" lagi');
+      authEmailInput.focus();
+      return;
+    }
+    try {
+      await auth.sendPasswordResetEmail(email);
+      showToast('Link reset password sudah dikirim ke ' + email);
+    } catch(error){
+      showToast(authErrorMessage(error));
+    }
   });
 
   document.getElementById('menu-logout').addEventListener('click', () => {
@@ -517,14 +601,10 @@
   });
 
   // Pastikan sesi login disimpan secara lokal (persisten walau app ditutup),
-  // baru setelah itu pasang listener status login & cek hasil redirect.
+  // baru setelah itu pasang listener status login.
   auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL)
     .catch(() => { /* browser tidak dukung persistence custom, pakai default */ })
     .finally(() => {
-      auth.getRedirectResult().catch((error) => {
-        if(error && error.code) showToast('Gagal Login: ' + error.message);
-      });
-
       auth.onAuthStateChanged(async (user) => {
         authReady = true;
         splashPage.style.display = 'none';
@@ -568,7 +648,7 @@
 
   function applyGreeting(){
     if(!currentUser) return;
-    const name = currentUser.displayName || 'Sobat Lumina';
+    const name = currentUser.displayName || (currentUser.email ? currentUser.email.split('@')[0] : 'Sobat Lumina');
     const hour = new Date().getHours();
     const salam = hour < 11 ? 'Selamat pagi' : hour < 15 ? 'Selamat siang' : hour < 18 ? 'Selamat sore' : 'Selamat malam';
     document.getElementById('greeting').textContent = `${salam}, ${name.split(' ')[0]}`;
@@ -760,7 +840,7 @@
 
   function renderProfile(){
     if(!currentUser) return;
-    const name = currentUser.displayName || 'Sobat Lumina';
+    const name = currentUser.displayName || (currentUser.email ? currentUser.email.split('@')[0] : 'Sobat Lumina');
     
     const bigAvatar = document.getElementById('profile-avatar');
     if(currentUser.photoURL){
